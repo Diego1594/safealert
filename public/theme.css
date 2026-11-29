@@ -1,0 +1,25 @@
+/* Paleta global de SafeAlert: misma fuente para landing, login, registro y panel. */
+:root {
+  /* Marca (landing) */
+  --navy: #102e49;
+  --navy-deep: #0a2339;
+  --ink: #18354b;
+  --muted: #5e7180;
+  --cyan: #8bd3e9;
+  --orange: #c84c05;
+  --line: #dce5eb;
+  --soft: #f3f7f9;
+  --accent: #338da5;
+  --focus: #2683ab;
+  /* Semánticos (contraste AA sobre blanco) */
+  --red: #b72b40;
+  --green: #17714f;
+  --yellow: #8a5a00;
+  --blue: #1f6f95;
+  --purple: #6b3fa0;
+  /* Alias que usa el panel */
+  --bg: #f3f7f9;
+  --card: #ffffff;
+  --text: var(--ink);
+  --sh: 0 2px 10px rgba(16, 46, 73, .08);
+}
