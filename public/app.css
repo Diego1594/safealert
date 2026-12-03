@@ -1471,3 +1471,15 @@ dialog#modal .md {
     sans-serif;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
 }
+
+/* Indicaciones paso a paso de la ruta a pie */
+.route-steps {
+  margin: 0.5rem 0;
+  padding-left: 1.2rem;
+  max-height: 14rem;
+  overflow: auto;
+  line-height: 1.5;
+}
+.route-steps li {
+  margin-bottom: 0.25rem;
+}

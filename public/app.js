@@ -425,13 +425,51 @@ function buildMap(cfg) {
   )
     map.fitBounds(bounds, { padding: [30, 30], maxZoom: 16 });
 }
-// Referencia en línea recta (sin servicio de rutas): sirve para orientarse, no sigue las calles.
+// Ruta peatonal por calles (OpenStreetMap, servidor FOSSGIS, gratuito y sin clave).
+// Si el servicio no responde, se muestra la línea recta como referencia.
+const ROUTE_API = "https://routing.openstreetmap.de/routed-foot/route/v1/foot/";
+const MOD = {
+  left: "a la izquierda",
+  right: "a la derecha",
+  "slight left": "ligeramente a la izquierda",
+  "slight right": "ligeramente a la derecha",
+  "sharp left": "cerrado a la izquierda",
+  "sharp right": "cerrado a la derecha",
+  straight: "de frente",
+};
+function stepText(s) {
+  const { type, modifier } = s.maneuver || {};
+  const via = s.name ? ` por ${s.name}` : "";
+  if (type === "depart") return `Empieza a caminar${via}`;
+  if (type === "arrive") return "Llegaste al refugio";
+  if (type === "roundabout" || type === "rotary")
+    return `Entra a la rotonda y sigue${via}`;
+  if (modifier === "uturn") return `Da la vuelta${via}`;
+  if (type === "continue" || type === "new name" || modifier === "straight")
+    return `Sigue de frente${via}`;
+  return `Gira ${MOD[modifier] || "hacia el destino"}${via}`;
+}
+function routeBoxHTML(m, note, steps) {
+  return (
+    `<p class="sm">${note}</p>` +
+    (steps
+      ? `<ol class="route-steps xs">${steps
+          .map(
+            (s) =>
+              `<li>${esc(stepText(s))}${s.distance >= 10 ? ` <span class="muted">(${dist(s.distance)})</span>` : ""}</li>`,
+          )
+          .join("")}</ol>`
+      : "") +
+    `<p class="xs muted">Es una guía de apoyo: no evita zonas de peligro por sí sola. Sigue las señales y las indicaciones de Serenazgo y Defensa Civil.</p>`
+  );
+}
 function drawRoute(map, sh, bounds) {
   const o = here(),
     d = { lat: sh.lat, lng: sh.lng },
     m = hav(o, d),
     box = $("#route-box");
-  L.polyline(
+  // 1) Referencia inmediata en línea recta (se reemplaza si llega la ruta por calles).
+  const fallback = L.polyline(
     [
       [o.lat, o.lng],
       [d.lat, d.lng],
@@ -440,7 +478,48 @@ function drawRoute(map, sh, bounds) {
   ).addTo(map);
   bounds.extend([d.lat, d.lng]);
   if (box)
-    box.innerHTML = `<p class="sm">Distancia en línea recta: <b>${dist(m)}</b> (~${walk(m)} min a pie).</p><p class="xs muted">Es solo una referencia: sigue las calles y las indicaciones de las autoridades.</p>`;
+    box.innerHTML = routeBoxHTML(
+      m,
+      "Calculando la ruta a pie por las calles…",
+      null,
+    );
+  // 2) Ruta por calles. Se ignora la respuesta si el usuario ya cambió de refugio o de pantalla.
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 9000);
+  const url = `${ROUTE_API}${o.lng},${o.lat};${d.lng},${d.lat}?overview=full&geometries=geojson&steps=true`;
+  fetch(url, { signal: ctrl.signal })
+    .then((r) =>
+      r.ok ? r.json() : Promise.reject(new Error("HTTP " + r.status)),
+    )
+    .then((data) => {
+      const rt = data.code === "Ok" && data.routes && data.routes[0];
+      if (!rt) throw new Error("sin ruta");
+      if (!maps.includes(map) || S.routeTo !== sh.id) return;
+      map.removeLayer(fallback);
+      const line = L.geoJSON(rt.geometry, {
+        style: { color: "#17714f", weight: 6, opacity: 0.9 },
+      }).addTo(map);
+      map.fitBounds(line.getBounds().extend([o.lat, o.lng]), {
+        padding: [30, 30],
+        maxZoom: 17,
+      });
+      const steps = (rt.legs || []).flatMap((l) => l.steps || []);
+      if (box)
+        box.innerHTML = routeBoxHTML(
+          rt.distance,
+          `Ruta a pie: <b>${dist(rt.distance)}</b> (~${Math.max(1, Math.round(rt.duration / 60))} min).`,
+          steps,
+        );
+    })
+    .catch(() => {
+      if (box && maps.includes(map) && S.routeTo === sh.id)
+        box.innerHTML = routeBoxHTML(
+          m,
+          `No pudimos calcular la ruta por calles. Distancia en línea recta: <b>${dist(m)}</b> (~${walk(m)} min a pie).`,
+          null,
+        );
+    })
+    .finally(() => clearTimeout(timer));
 }
 
 /* ============ VISTAS DE ACCESO ============ */
